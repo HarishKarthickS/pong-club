@@ -3,6 +3,8 @@ import { performance } from 'node:perf_hooks';
 import test from 'node:test';
 import { FIXED_DT } from '../src/game/config.js';
 import { createFixedStepper, createGameLoop, MAX_CATCH_UP_STEPS } from '../src/game/loop.js';
+import { step } from '../src/game/physics.js';
+import { createGameState } from '../src/game/state.js';
 
 test('one second produces exactly 30 updates with a constant timestep', () => {
   const timesteps: number[] = [];
@@ -10,6 +12,18 @@ test('one second produces exactly 30 updates with a constant timestep', () => {
   for (let i = 0; i < 100; i++) stepper.advance(0.01);
   assert.equal(timesteps.length, 30);
   assert.ok(timesteps.every(dt => dt === FIXED_DT));
+});
+
+test('the loop advances the actual engine at 30 ticks per second', () => {
+  const state = createGameState();
+  const startY = state.paddles.left.y;
+  const stepper = createFixedStepper(dt => step(state, { left: -1, right: 0 }, dt));
+  for (let i = 0; i < 10; i++) stepper.advance(0.1);
+  assert.equal(state.tick, 30);
+  assert.equal(state.paddles.left.y, 0);
+  assert.equal(state.paddles.right.y, startY);
+  assert.equal(state.serve.remaining, 0);
+  assert.ok(state.ball.vx > 0);
 });
 
 test('timer jitter does not change the number of simulation steps', () => {
