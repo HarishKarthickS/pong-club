@@ -10,7 +10,7 @@ export function useTheme() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute(
-      'content', theme === 'dark' ? '#141c1a' : '#f5f3eb',
+      'content', theme === 'dark' ? '#0d1316' : '#f3f5ee',
     );
   }, [theme]);
 

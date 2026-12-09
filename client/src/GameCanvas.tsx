@@ -32,10 +32,16 @@ export default function GameCanvas({ room, player }: Props) {
         element.height = court.height * dpr;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#172d29';
+      ctx.fillStyle = '#102921';
       ctx.fillRect(0, 0, court.width, court.height);
 
-      ctx.strokeStyle = '#476059';
+      // A quiet dot grid adds texture without changing the playing boundaries.
+      ctx.fillStyle = '#b9d99b13';
+      for (let x = 40; x < court.width; x += 40) {
+        for (let y = 40; y < court.height; y += 40) ctx.fillRect(x, y, 1, 1);
+      }
+
+      ctx.strokeStyle = '#567447';
       ctx.lineWidth = 1;
       // The server clamps paddles to y=0..height and bounces the ball at the
       // canvas edges. Draw those same bounds, rather than a decorative inset
@@ -58,10 +64,10 @@ export default function GameCanvas({ room, player }: Props) {
       for (const side of ['left', 'right'] as const) {
         const x = side === 'left' ? court.paddleInset : court.width - court.paddleInset - court.paddleWidth;
         const y = blend(previous.game.paddles[side].y, game.paddles[side].y);
-        ctx.fillStyle = side === player ? '#ff795e' : '#eee9d9';
+        ctx.fillStyle = side === player ? '#d9f178' : '#9bcdd6';
         ctx.fillRect(x, y, court.paddleWidth, court.paddleHeight);
       }
-      ctx.fillStyle = '#eee9d9';
+      ctx.fillStyle = '#f3f5df';
       ctx.beginPath();
       ctx.arc(blend(previous.game.ball.x, game.ball.x), blend(previous.game.ball.y, game.ball.y), court.ballRadius, 0, Math.PI * 2);
       ctx.fill();

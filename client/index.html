@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f5f3eb" />
+    <meta name="theme-color" content="#f3f5ee" />
     <script>
       // Apply the theme before the page renders to avoid a bright flash on reload.
       (() => {
@@ -13,7 +13,7 @@
           theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         }
         document.documentElement.dataset.theme = theme;
-        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#141c1a' : '#f5f3eb';
+        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0d1316' : '#f3f5ee';
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
