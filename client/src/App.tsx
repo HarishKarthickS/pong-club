@@ -1,32 +1,191 @@
-import { useEffect, useState } from 'react';
-import { socket } from './socket';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { Direction, Player, RoomState } from '../../shared/protocol.js';
+import GameCanvas from './GameCanvas';
+import { usePaddleControls } from './usePaddleControls';
+import { useRoom } from './useRoom';
 
 export default function App() {
-  const [status, setStatus] = useState('Connecting');
-
-  useEffect(() => {
-    const onConnect = () => setStatus('Connected');
-    const onDisconnect = () => setStatus('Disconnected');
-    const onConnectError = () => setStatus('Server unavailable — retrying');
-
-    socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
-    socket.on('connect_error', onConnectError);
-    socket.connect();
-
-    return () => {
-      socket.off('connect', onConnect);
-      socket.off('disconnect', onDisconnect);
-      socket.off('connect_error', onConnectError);
-      socket.disconnect();
-    };
-  }, []);
+  const session = useRoom();
+  const help = useRef<HTMLDialogElement>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   return (
-    <main>
-      <h1>Multiplayer Pong</h1>
-      <p>Project initialized. Gameplay is coming later.</p>
-      <p role="status">Server: {status}</p>
-    </main>
+    <div className="app-shell">
+      <header className="site-header">
+        <a className="brand" href="/" aria-label="Pong Club home">
+          <span className="brand-mark" aria-hidden="true"><i /><b /><i /></span>
+          PONG<span className="brand-club">CLUB</span><span className="brand-dot">®</span>
+        </a>
+        <span className="header-note">A little friendly competition.</span>
+        <button className="text-button" onClick={() => { setHelpOpen(true); help.current?.showModal(); }}>How to play <span aria-hidden="true">↗</span></button>
+      </header>
+
+      {session.room && session.player
+        ? <RoomView {...session} room={session.room} player={session.player} controlsEnabled={!helpOpen} />
+        : <Welcome connected={session.connected} busy={session.busy} error={session.error} join={session.join} />}
+
+      <footer className="site-footer"><span>THE ORIGINAL GOOD TIME.</span><span>Two players. One table. All yours.</span><span className={session.connected ? 'connection online' : 'connection'}>
+        <i />{session.connected ? 'Connected to the club' : 'Connecting to the club…'}
+      </span></footer>
+
+      <dialog ref={help} className="help-dialog" aria-labelledby="help-title" onClose={() => setHelpOpen(false)}>
+        <button className="dialog-close text-button" aria-label="Close instructions" onClick={() => help.current?.close()}>✕</button>
+        <span className="eyebrow">THE HOUSE RULES</span><h2 id="help-title">Simple game.<br /><em>Endless rematches.</em></h2>
+        <ol><li>Create a room and share its invite, or join with a six-character code.</li>
+          <li>Both players select “I’m ready” to start a new game.</li>
+          <li>Hold <kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd> to move your paddle. Touch controls work too.</li>
+          <li>Send the ball past your opponent to score. Edge hits change the angle. Scores keep running for as long as you like.</li></ol>
+        <p>If someone leaves, the game returns to the lobby. Ready up together to start fresh.</p>
+        <button className="primary" onClick={() => help.current?.close()}>Let’s play <span aria-hidden="true">→</span></button>
+      </dialog>
+    </div>
   );
+}
+
+interface WelcomeProps {
+  connected: boolean;
+  busy: boolean;
+  error: string;
+  join: (mode: 'create' | 'join', name: string, code: string) => Promise<void>;
+}
+
+function Welcome({ connected, busy, error, join }: WelcomeProps) {
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  const invite = new URLSearchParams(window.location.search).get('room') ?? '';
+  const [mode, setMode] = useState<'create' | 'join'>(invite ? 'join' : 'create');
+  const [code, setCode] = useState(invite.toUpperCase().slice(0, 6));
+  const [name, setName] = useState(() => {
+    try { return sessionStorage.getItem('pong-name') ?? ''; } catch { return ''; }
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    try { sessionStorage.setItem('pong-name', name.trim()); } catch { /* Storage is optional. */ }
+    void join(mode, name.trim(), code);
+  };
+
+  return <main className="welcome">
+    <section className="hero">
+      <div className="eyebrow"><span className="red-dash" /> THE INTERNET’S FRIENDLIEST RIVALRY</div>
+      <h1>Small game.<br /><em>Big rivalry.</em></h1>
+      <p className="hero-description">The classic, back in good company. Bring a friend,<br className="desktop-break" /> find your rhythm, and make the next point yours.</p>
+      <div className="hero-court" aria-hidden="true">
+        <div className="court-caption"><span>THE TABLE IS OPEN</span><span>02 PLAYERS ↙</span></div>
+        <div className="court-art"><div className="art-line" /><div className="art-circle" /><div className="art-paddle one" /><div className="art-paddle two" /><div className="art-ball" /><span className="art-you">YOU</span><span className="art-them">YOUR NEXT RIVAL</span></div>
+        <div className="court-caption bottom"><span>A CLASSIC. IN GOOD COMPANY.</span><span>↗</span></div>
+      </div>
+    </section>
+
+    <section className="entry-card" aria-labelledby="entry-title">
+      <div className="card-number">01 <span>/ CHECK IN</span><span className="tiny-ball" /></div>
+      <h2 id="entry-title">Take a seat.</h2><p>Your next good game starts here.</p>
+      <div className="mode-tabs" role="group" aria-label="Choose how to play">
+        <button className={mode === 'create' ? 'selected' : ''} aria-pressed={mode === 'create'} onClick={() => setMode('create')}>Create a room</button>
+        <button className={mode === 'join' ? 'selected' : ''} aria-pressed={mode === 'join'} onClick={() => setMode('join')}>Join a room</button>
+      </div>
+      <form onSubmit={submit}>
+        <label htmlFor="player-name">YOUR NAME <span>Keep it friendly.</span></label>
+        <input id="player-name" autoComplete="nickname" placeholder="What should we call you?" maxLength={20} required value={name} onChange={event => setName(event.target.value)} />
+        {mode === 'join' ? <div className="code-field"><label htmlFor="room-code">ROOM CODE <span>Six characters. One good match.</span></label>
+          <input id="room-code" className="code-input" autoComplete="off" placeholder="A1B2C3" pattern="[A-Fa-f0-9]{6}" maxLength={6} required value={code} onChange={event => setCode(event.target.value.toUpperCase())} />
+        </div> : <div className="private-note"><span aria-hidden="true">↳</span><p>A private table, just for two.<br /><span>We’ll give you a code to invite your friend.</span></p></div>}
+        {error && <p className="error-message" role="alert">{error}</p>}
+        <button className="primary" disabled={!connected || busy} type="submit">{busy ? 'Pulling up a chair…' : !connected ? 'Connecting…' : mode === 'create' ? 'Create my room' : 'Join the table'}<span aria-hidden="true">→</span></button>
+      </form>
+      <div className="card-footnote"><i /> No downloads. No sign-ups. Just Pong.</div>
+    </section>
+
+    <section className="welcome-steps" aria-label="Three steps to play">
+      <div><span>01</span><p>Make it yours.<small>Create a private room.</small></p></div>
+      <div><span>02</span><p>Bring your rival.<small>Share the room code.</small></p></div>
+      <div><span>03</span><p>Let it rally.<small>Ready up. Game on.</small></p><b aria-hidden="true">↗</b></div>
+    </section>
+  </main>;
+}
+
+interface RoomProps {
+  room: RoomState;
+  player: Player;
+  connected: boolean;
+  busy: boolean;
+  error: string;
+  controlsEnabled: boolean;
+  ready: () => Promise<void>;
+  leave: () => Promise<void>;
+}
+
+function RoomView({ room, player, connected, busy, error, controlsEnabled, ready, leave }: RoomProps) {
+  const playing = room.phase === 'playing';
+  const control = usePaddleControls(playing && connected && controlsEnabled);
+  const [copyStatus, setCopyStatus] = useState('');
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const courtSection = useRef<HTMLElement>(null);
+  const bothPresent = !!room.players.left && !!room.players.right;
+  const myReady = room.players[player]?.ready;
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  useEffect(() => {
+    if (playing && window.matchMedia('(max-width: 800px)').matches) {
+      courtSection.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [playing]);
+
+  const copyInvite = async () => {
+    try {
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.searchParams.set('room', room.code);
+      await navigator.clipboard.writeText(url.toString());
+      setCopyStatus('Invite copied!');
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopyStatus(''), 2500);
+    } catch { setCopyStatus(`Share code ${room.code}`); }
+  };
+
+  return <main className="room-view">
+    <div className="room-toolbar"><button className="text-button leave-button" disabled={busy} onClick={() => void leave()}>← Leave room</button>
+      <span className="eyebrow">YOUR PRIVATE TABLE</span><span className="room-code-label">ROOM <strong>{room.code}</strong></span></div>
+    <div className="room-heading"><div><span className="eyebrow">{playing ? 'A LITTLE COMPETITION LOOKS GOOD ON YOU' : 'GOOD COMPANY. GREAT GAMES.'}</span><h1>{playing ? 'Make your point.' : 'Meet at the table.'}</h1></div>
+      <button className="outline-button" onClick={() => void copyInvite()}>{copyStatus || 'Copy invite'} <span aria-hidden="true">↗</span></button></div>
+
+    <div className="match-layout">
+      <section ref={courtSection} className="court-section" aria-label="Pong match">
+        <div className="scoreboard" aria-live="polite" aria-atomic="true">
+          <div className={player === 'left' ? 'score-player yours' : 'score-player'}><span>{room.players.left?.name ?? 'Open seat'}{player === 'left' && <small>YOU</small>}</span><strong>{String(room.game.score.left).padStart(2, '0')}</strong></div>
+          <span className="score-divider">{playing ? 'LIVE MATCH' : 'LOBBY'}<b>:</b></span>
+          <div className={player === 'right' ? 'score-player yours right' : 'score-player right'}><span>{room.players.right?.name ?? 'Open seat'}{player === 'right' && <small>YOU</small>}</span><strong>{String(room.game.score.right).padStart(2, '0')}</strong></div>
+        </div>
+        <div className="court-wrap">
+          <GameCanvas room={room} player={player} />
+          {!playing && <div className="court-overlay"><span className="eyebrow">THE TABLE IS YOURS</span><h2>{bothPresent ? 'Two players. One table.' : 'Better with a rival.'}</h2><p>{bothPresent ? 'You’re both here. Ready up to start a fresh game.' : 'Share your invite and save your friend a seat.'}</p><span className="waiting-indicator"><i />{bothPresent ? 'Waiting for both players to be ready' : 'Waiting for a second player'}</span></div>}
+          {playing && room.game.serve.remaining > 0 && <div className="serve-indicator" role="status">Next serve <strong>{Math.ceil(room.game.serve.remaining)}</strong></div>}
+        </div>
+        <div className="court-bottom"><span><i className="your-paddle" /> YOU’RE ON THE {player.toUpperCase()}</span><span>{playing ? 'LIVE & IN SYNC' : 'A SEAT SAVED FOR YOU'} <i className="live-dot" /></span></div>
+        <div className="touch-controls" aria-label="Paddle controls">
+          {([-1, 1] as Direction[]).map(direction => <button key={direction} disabled={!playing} aria-label={direction === -1 ? 'Move paddle up' : 'Move paddle down'}
+            onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); control(direction); }}
+            onPointerUp={() => control(0)} onPointerCancel={() => control(0)} onLostPointerCapture={() => control(0)}
+            onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); control(direction); } }}
+            onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') control(0); }} onBlur={() => control(0)}>
+            {direction === -1 ? '↑' : '↓'}<span>{direction === -1 ? 'UP' : 'DOWN'}</span></button>)}
+        </div>
+      </section>
+
+      <aside className="room-panel">
+        <div className="panel-heading"><span className="eyebrow">THE LINEUP</span><span>{bothPresent ? '02' : '01'} / 02</span></div>
+        {(['left', 'right'] as const).map((side, index) => <div key={side} className={`player-seat ${side === player ? 'own-seat' : ''}`}>
+          <span className="seat-avatar">{room.players[side]?.name.slice(0, 1).toUpperCase() || '+'}</span>
+          <div><strong>{room.players[side]?.name || 'A seat for your rival'}{side === player && <small>YOU</small>}</strong><span>{!room.players[side] ? 'Send them the invite' : playing ? `${side === 'left' ? 'Left' : 'Right'} paddle` : room.players[side]?.ready ? 'Ready to rally' : 'Getting settled'}</span></div>
+          <span className={room.players[side]?.ready ? 'seat-status ready' : 'seat-status'}>{room.players[side]?.ready ? '✓' : `0${index + 1}`}</span>
+        </div>)}
+        {!playing ? <div className="ready-area"><p>{myReady ? 'Your paddle is ready. Your rival’s up next.' : 'All settled? Let your rival know you’re ready.'}</p>
+          <button className={myReady ? 'outline-button full' : 'primary'} disabled={busy || !connected} onClick={() => void ready()}>{busy ? 'One moment…' : myReady ? 'Cancel ready' : 'I’m ready'} <span aria-hidden="true">{myReady ? '↶' : '→'}</span></button>
+          <small>Both players ready = game on.</small></div>
+          : <div className="live-note"><span className="eyebrow"><i className="live-dot" /> YOU’RE IN PLAY</span><h2>Find your<br /><em>rally rhythm.</em></h2><p>No finish line. Just one more point.</p></div>}
+        {error && <p className="error-message" role="alert">{error}</p>}
+        <div className="controls-guide"><span className="eyebrow">YOUR MOVES</span><div><span>Move up</span><span><kbd>W</kbd><small>or</small><kbd>↑</kbd></span></div><div><span>Move down</span><span><kbd>S</kbd><small>or</small><kbd>↓</kbd></span></div><p>Hold a key. Own your side of the table.</p></div>
+      </aside>
+    </div>
+    <p className="room-footnote">A game worth coming back to. <em>A rival worth inviting again.</em></p>
+  </main>;
 }
