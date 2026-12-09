@@ -12,6 +12,10 @@ export function useRoom() {
   const pending = useRef(false);
 
   useEffect(() => {
+    // A development hot reload recreates this connection and releases its seat.
+    membership.current = null;
+    setRoom(null);
+    setPlayer(null);
     const onConnect = () => {
       setConnected(true);
       setError(previous => previous.startsWith('The server is unavailable.') ? '' : previous);
