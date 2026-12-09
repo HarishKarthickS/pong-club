@@ -1,8 +1,8 @@
-# Multiplayer Pong
+# Pong Club
 
-React, Vite, TypeScript, Node.js, Express, and Socket.IO project with a standalone,
-server-authoritative Pong engine. The client currently shows connection status;
-game rendering, controls, and multiplayer sessions are not implemented yet.
+Two-player Pong built with React, Vite, TypeScript, Express, and Socket.IO.
+Create a private room, invite a friend, ready up, and play on an HTML5 canvas.
+The Node.js server owns all physics, paddle positions, ball state, and scores.
 
 ## Requirements
 
@@ -18,32 +18,99 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The page reports the Socket.IO connection status.
+Open http://localhost:5173 in two browser tabs or windows to play locally.
 The backend runs on http://localhost:3001, with a health endpoint at `/api/health`.
 Vite proxies `/api` and `/socket.io` to the backend, including WebSocket upgrades.
 
 Run either process separately with `npm run dev:client` or `npm run dev:server`.
 Both processes reload when their source files change.
 
+## Playing together
+
+1. Enter a name and create a room. The server assigns the first available paddle.
+2. Copy the invite URL or share the six-character room code with a friend.
+3. The second player joins with their own name. Rooms hold exactly two players.
+4. Both players select **I'm ready**. This starts a fresh game with a one-second serve delay.
+5. Hold **W / S** or **↑ / ↓** to move your assigned paddle. On touchscreens,
+   hold the up/down buttons below the court. Send the ball past your rival to score.
+
+Scores keep running; there is no winning-score limit yet. Leaving or disconnecting
+releases your seat and returns the remaining player to the lobby. The displayed
+score stays until both players ready up again, which resets the game. A reconnect
+returns to the welcome screen with the previous room code prefilled; join again
+if that room still exists. Empty rooms are removed. Server restarts clear all rooms.
+
+To play on two devices on your local network, run the server in one terminal and
+expose Vite in another:
+
+```sh
+npm run dev:server
+npm run dev --workspace client -- --host 0.0.0.0
+```
+
+Open `http://<your-computer-LAN-IP>:5173` on both devices, allowing the development
+port through your firewall if needed. Invites use the address you opened; a
+`localhost` invite only works on the same computer. On HTTP LAN addresses where
+clipboard access is unavailable, the copy button shows the code to share manually.
+
 ## Structure
 
 ```text
 client/               React UI and Vite configuration
-  src/App.tsx         Starter page and connection status
-  src/socket.ts       Socket.IO client instance
+  src/App.tsx         Welcome screen, room lobby, and match interface
+  src/useRoom.ts      Socket connection, room actions, and acknowledgement handling
+  src/usePaddleControls.ts  Keyboard/touch input and held-input heartbeat
+  src/GameCanvas.tsx  Rendering and interpolation of server snapshots
+  src/socket.ts       Typed Socket.IO client instance
 server/
-  src/index.ts        Express HTTP server and Socket.IO connection lifecycle
+  src/index.ts        Server startup and shutdown
+  src/app.ts          Express and Socket.IO server factory
+  src/rooms.ts        Room membership, input validation, and state broadcasts
   src/game/           State, physics, configuration, and fixed-step loop
-  test/               Deterministic physics and loop tests
+  test/               Physics, timing, and real multi-client integration tests
+shared/
+  protocol.d.ts       Type-only state and event contract, with no runtime code
 ```
 
-The root uses npm workspaces with one lockfile. Rooms and matchmaking are not included.
+The root uses npm workspaces with one lockfile. There is no database, account
+system, public matchmaking, or spectator mode. Rooms live in one server process.
+
+## Networking and authority
+
+Socket identity determines paddle ownership. A client can send **only** its movement
+direction (`-1`, `0`, or `1`); it cannot select another player's paddle or submit
+positions, ball velocity, or scores. The server validates primitive input values,
+names, room codes, room capacity, membership, and readiness at runtime.
+
+| Event | Direction | Purpose |
+| --- | --- | --- |
+| `room:create` | Client → server | Name → acknowledged room state and assigned side |
+| `room:join` | Client → server | Name and code → acknowledged room state and assigned side |
+| `room:ready` | Client → server | Set this socket's readiness in the lobby |
+| `room:leave` | Client → server | Release this socket's seat |
+| `player:input` | Client → server | Numeric movement direction, applied to this socket's paddle |
+| `room:state` | Server → clients | Authoritative snapshot, sent only to members of that room |
+
+Room actions use acknowledgements with success/error results. The client disables
+actions while pending and handles four-second timeouts by reconnecting, releasing
+any uncertain membership. There is no client-to-server state-write event. Extra
+state fields sent in an input object are rejected; unknown state events have no handler.
+
+Held inputs refresh every 200 ms. Key release, window blur, hiding the page, opening
+instructions, or leaving play sends neutral input. The server expires inputs after
+one second without a refresh. Input frequency cannot increase paddle speed because
+physics consumes only the latest direction once per simulation tick.
+
+Each active room receives a state snapshot after every fixed update (30 per second).
+The canvas uses `requestAnimationFrame` and interpolates one snapshot behind for
+smooth display. It does not predict physics or alter local authoritative state.
+Score changes and new rallies snap to the new state rather than interpolating resets.
 
 ## Game engine
 
-The server starts one simulation with neutral paddle inputs and stops its loop on
-shutdown. Socket.IO currently handles connection lifecycle only; input events and
-state broadcasts will be added with multiplayer session management.
+One fixed-step scheduler advances independent games only while their rooms are
+playing. Waiting rooms pause their simulation. Shutdown stops the scheduler and
+closes Socket.IO and its underlying HTTP server.
 
 - `game/config.ts` defines the 800 × 480 court, paddle and ball sizes, speeds,
   one-second serve delay, and 30 updates per second.
@@ -69,9 +136,8 @@ conceded. The serve uses a fixed 15-degree opening angle. Serve delays advance i
 simulation time, with no separate timers or randomness. Scores have no winning
 limit yet. After scoring, the serve delay begins with the next update.
 
-Physics has no dependency on networking or clocks. Future Socket.IO handlers should
-validate directional inputs and assign players; clients must never set positions,
-ball velocity, or scores. The server will broadcast snapshots after simulation ticks.
+Physics has no dependency on networking or clocks. `rooms.ts` passes validated
+directional inputs to the engine and publishes the resulting state.
 
 ## Validation and builds
 
@@ -83,6 +149,19 @@ npm run build
 
 Tests cover paddle bounds, ball velocity, wall and paddle collisions, fast balls,
 scoring, serve resets, repeatability, timer jitter, catch-up limits, and loop lifecycle.
+Socket.IO integration tests use an ephemeral localhost port and real clients to
+verify assignments, full-room rejection, ownership, forged-state rejection,
+expired-input recovery, room isolation, disconnects, seat reuse, and room cleanup.
+
+Browser checks cover the two-player create/join/ready flow, canvas paddle ownership
+under keyboard input, leaving, and desktop/mobile layouts. Temporary browser
+artifacts are ignored under `output/playwright/` and `.playwright-cli/`.
+
+At implementation time, `npm audit` reports three high-severity findings stemming
+from `engine.io-client`'s pinned Node-only `ws` dependency (GHSA-37g9-w4hg-h9qr).
+The installed server-side `ws` is patched; the browser uses native WebSocket.
+The affected Node client is used by the integration tests. Review upstream updates
+before deploying a Node-based client; no forced Socket.IO downgrade is applied.
 
 The build outputs are `client/dist` and `server/dist`. After building,
 `npm start` runs the compiled backend. `npm run preview --workspace client`

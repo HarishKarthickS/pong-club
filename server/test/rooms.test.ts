@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
+import { performance } from 'node:perf_hooks';
 import test, { type TestContext } from 'node:test';
 import { io, type Socket } from 'socket.io-client';
 import type { JoinResult, RoomState } from '../../shared/protocol.js';
@@ -110,6 +111,34 @@ test('only assigned paddles move and clients cannot write scores or ball state',
   const rightMoved = await waitState(left, state => state.game.tick >= after.game.tick + 3);
   assert.ok(rightMoved.game.paddles.right.y > after.game.paddles.right.y);
   assert.equal(rightMoved.game.paddles.left.y, after.game.paddles.left.y);
+});
+
+test('abandoned inputs expire, and a fresh input restores paddle control', { timeout: 10000 }, async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const connect = await setup(t);
+  const left = await connect();
+  const right = await connect();
+  const created = joined(await request(left, 'room:create', { name: 'Left' }));
+  await request(right, 'room:join', { name: 'Right', code: created.room.code });
+  await request(left, 'room:ready', true);
+  await request(right, 'room:ready', true);
+  left.emit('player:input', -1);
+  // The ready acknowledgement is an ordered round trip after the input packet.
+  await request(left, 'room:ready', true);
+  now = 100;
+  const moved = await waitState(left, state => state.game.tick >= 3);
+  assert.equal(moved.game.paddles.left.y, 170);
+
+  now = 1200;
+  const expired = await waitState(left, state => state.game.tick >= 8);
+  assert.equal(expired.game.paddles.left.y, moved.game.paddles.left.y);
+
+  left.emit('player:input', 1);
+  await request(left, 'room:ready', true);
+  now = 1300;
+  const resumed = await waitState(left, state => state.game.tick >= 11);
+  assert.equal(resumed.game.paddles.left.y, 200);
 });
 
 test('room broadcasts are isolated and leaving frees seats and deletes empty rooms', { timeout: 10000 }, async t => {
