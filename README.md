@@ -4,6 +4,9 @@ Two-player Pong built with React, Vite, TypeScript, Express, and Socket.IO.
 Create a private room, invite a friend, ready up, and play on an HTML5 canvas.
 The Node.js server owns all physics, paddle positions, ball state, and scores.
 
+Demo: [pong-club-rho.vercel.app](https://pong-club-rho.vercel.app).
+This uses in-memory rooms; see the Vercel deployment limitation below.
+
 ## Requirements
 
 - Node.js 22.12+ (Node.js 24 LTS recommended)
@@ -63,9 +66,10 @@ client/               React UI and Vite configuration
   src/GameCanvas.tsx  Rendering and interpolation of server snapshots
   src/socket.ts       Typed Socket.IO client instance
 server/
-  src/index.ts        Server startup and shutdown
-  src/app.ts          Express and Socket.IO server factory
-  src/rooms.ts        Room membership, input validation, and state broadcasts
+  src/index.mts        Server startup and shutdown
+  src/createServer.mts Express and Socket.IO server factory
+  src/app.mts          Vercel HTTP server export
+  src/rooms.mts        Room membership, input validation, and state broadcasts
   src/game/           State, physics, configuration, and fixed-step loop
   test/               Physics, timing, and real multi-client integration tests
 shared/
@@ -112,13 +116,13 @@ One fixed-step scheduler advances independent games only while their rooms are
 playing. Waiting rooms pause their simulation. Shutdown stops the scheduler and
 closes Socket.IO and its underlying HTTP server.
 
-- `game/config.ts` defines the 800 × 480 court, paddle and ball sizes, speeds,
+- `game/config.mts` defines the 800 × 480 court, paddle and ball sizes, speeds,
   one-second serve delay, and 30 updates per second.
-- `game/state.ts` creates independent state: paddles, ball, scores, serve, and tick.
-- `game/physics.ts` exports `step(state, inputs, dt)`, which mutates the supplied
+- `game/state.mts` creates independent state: paddles, ball, scores, serve, and tick.
+- `game/physics.mts` exports `step(state, inputs, dt)`, which mutates the supplied
   state deterministically. Inputs are `-1` (up), `0` (neutral), or `1` (down).
   Positions use pixels; velocity uses pixels per second; `dt` uses seconds.
-- `game/loop.ts` uses a monotonic clock and accumulator. Every update receives
+- `game/loop.mts` uses a monotonic clock and accumulator. Every update receives
   exactly `1 / 30` seconds even when the timer wakes early or late. Long stalls
   run at most five catch-up updates and discard excess elapsed time.
 
@@ -136,7 +140,7 @@ conceded. The serve uses a fixed 15-degree opening angle. Serve delays advance i
 simulation time, with no separate timers or randomness. Scores have no winning
 limit yet. After scoring, the serve delay begins with the next update.
 
-Physics has no dependency on networking or clocks. `rooms.ts` passes validated
+Physics has no dependency on networking or clocks. `rooms.mts` passes validated
 directional inputs to the engine and publishes the resulting state.
 
 ## Validation and builds
@@ -167,7 +171,60 @@ The build outputs are `client/dist` and `server/dist`. After building,
 `npm start` runs the compiled backend. `npm run preview --workspace client`
 previews the static frontend build; the development proxy is not part of that build.
 
-For deployment, serve `client/dist` using a static host/reverse proxy that forwards
+For standalone deployment, serve `client/dist` using a static host/reverse proxy that forwards
 `/api` and `/socket.io` (including WebSocket upgrades) to the backend on the same origin.
 The backend reads `PORT` from its environment and defaults to `3001`.
 If changing that port during development, update both proxy targets in `client/vite.config.ts`.
+
+## Vercel services
+
+The root `vercel.json` configures one project with two services: `client` (Vite,
+`client/`) and `server` (Express, `server/`). Import the repository with the project
+root at the repository root so Vercel sees the service configuration, npm workspace
+lockfile, and shared type declarations. Build settings live inside each service.
+
+Public routing preserves the original request path:
+
+- `/api/*` → `server`, including the existing `/api/health` route.
+- `/socket.io` and `/socket.io/*` → `server`, including WebSocket upgrades.
+- All remaining paths → `client`, including static assets and `?room=` invites.
+
+The server's Vercel source entrypoint is `server/src/app.mts`, which exports the actual
+HTTP server with Express and Socket.IO attached, without starting a standalone
+port listener. Explicit `.mts` / `.mjs` extensions keep server modules unambiguous
+when Vercel relocates their package metadata. `.vercelignore` excludes local build
+outputs so every deployment builds fresh sources instead of uploading stale files.
+`server/src/index.mts` remains the standalone development/production
+entrypoint. The browser connects to its own origin with the explicit `/socket.io`
+path and WebSocket-only transport, as required by Vercel's Socket.IO support.
+
+No internal bindings are declared: the browser calls the public server route;
+neither service runs a function that calls the other service internally. A static
+Vite build cannot consume runtime binding variables. Do not set or expose a
+`VITE_SERVER_URL` containing an internal binding URL. If a future server-side
+caller is added, declare its binding on that calling service and read the injected
+variable at function runtime, never in Vite build config or middleware.
+
+Test the Vercel routing from the repository root with a current, authenticated CLI:
+
+```sh
+npx vercel dev
+```
+
+Vercel supplies per-service ports; the Vite config honors `PORT` and disables its
+standalone localhost proxies under Vercel. Open the address printed by Vercel and
+test creating/joining a room in two tabs, readiness, movement, and `/api/health`.
+`npm run dev` remains available for the original local workflow.
+
+**Deployment limitation:** rooms, inputs, and the authoritative game loop currently
+live inside one Node.js process. Vercel can route connections to different function
+instances, terminate connections at the maximum duration, and replace instances on
+deployments. This configuration does not provide durable/shared matchmaking or
+guarantee that both players reach the same room owner. Reliable scaled gameplay
+requires external room coordination and an authoritative owner per room, or a
+dedicated persistent game-server host. No Redis, owner coordination, or architecture
+migration is included in this configuration change.
+
+References: [Services](https://vercel.com/docs/services),
+[runtime-only bindings](https://vercel.com/docs/services/bindings), and
+[Socket.IO and distributed state](https://vercel.com/docs/functions/websockets).

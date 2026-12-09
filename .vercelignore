@@ -1,0 +1,12 @@
+.git/
+.vercel/
+node_modules/
+**/node_modules/
+client/dist/
+server/dist/
+.playwright-cli/
+output/
+pdf/
+PROMPTS.md
+.env*
+**/.env*
