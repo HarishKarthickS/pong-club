@@ -117,6 +117,8 @@ function RoomView({ room, player, connected, busy, error, controlsEnabled, ready
   const playing = room.phase === 'playing';
   const control = usePaddleControls(playing && connected && controlsEnabled);
   const [copyStatus, setCopyStatus] = useState('');
+  const [copied, setCopied] = useState<'code' | 'invite' | null>(null);
+  const [copyFallback, setCopyFallback] = useState('');
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const courtSection = useRef<HTMLElement>(null);
   const bothPresent = !!room.players.left && !!room.players.right;
@@ -130,23 +132,36 @@ function RoomView({ room, player, connected, busy, error, controlsEnabled, ready
     }
   }, [playing]);
 
-  const copyInvite = async () => {
+  const copyRoom = async (kind: 'code' | 'invite') => {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('room', room.code);
+    const text = kind === 'code' ? room.code : url.toString();
+    clearTimeout(copyTimer.current);
+    setCopyFallback('');
     try {
-      const url = new URL(window.location.href);
-      url.search = '';
-      url.searchParams.set('room', room.code);
-      await navigator.clipboard.writeText(url.toString());
-      setCopyStatus('Invite copied!');
-      clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopyStatus(''), 2500);
-    } catch { setCopyStatus(`Share code ${room.code}`); }
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      setCopyStatus(kind === 'code' ? 'Room code copied.' : 'Invite link copied.');
+      copyTimer.current = setTimeout(() => { setCopied(null); setCopyStatus(''); }, 2500);
+    } catch {
+      setCopied(null);
+      setCopyStatus('Select and copy the text below:');
+      setCopyFallback(text);
+    }
   };
 
   return <main className="room-view">
     <div className="room-toolbar"><button className="text-button leave-button" disabled={busy} onClick={() => void leave()}>← Leave room</button>
       <span className="eyebrow">YOUR PRIVATE TABLE</span><span className="room-code-label">ROOM <strong>{room.code}</strong></span></div>
     <div className="room-heading"><div><span className="eyebrow">{playing ? 'A LITTLE COMPETITION LOOKS GOOD ON YOU' : 'GOOD COMPANY. GREAT GAMES.'}</span><h1>{playing ? 'Make your point.' : 'Meet at the table.'}</h1></div>
-      <button className="outline-button" onClick={() => void copyInvite()}>{copyStatus || 'Copy invite'} <span aria-hidden="true">↗</span></button></div>
+      <div className="share-actions"><div className="share-buttons">
+        <button className="outline-button" onClick={() => void copyRoom('code')}>{copied === 'code' ? 'Code copied' : 'Copy code'} <span aria-hidden="true">{copied === 'code' ? '✓' : '⧉'}</span></button>
+        <button className="outline-button" onClick={() => void copyRoom('invite')}>{copied === 'invite' ? 'Invite copied' : 'Copy invite'} <span aria-hidden="true">{copied === 'invite' ? '✓' : '↗'}</span></button>
+      </div><p className="share-feedback" role="status">{copyStatus}</p>
+        {copyFallback && <input className="copy-fallback" aria-label="Text to copy manually" readOnly value={copyFallback} onFocus={event => event.currentTarget.select()} />}
+      </div></div>
 
     <div className="match-layout">
       <section ref={courtSection} className="court-section" aria-label="Pong match">

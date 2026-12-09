@@ -121,6 +121,11 @@ kbd { display: inline-flex; justify-content: center; align-items: center; font: 
 .outline-button { display: inline-flex; justify-content: space-between; align-items: center; gap: 25px; color: var(--ink); font-size: 11px; background: transparent; border: 1px solid #bfc3b5; padding: 13px 17px; min-height: 44px; }
 .outline-button:not(:disabled):hover { background: #e8e9de; border-color: #8b957f; }
 .outline-button.full { width: 100%; }
+.share-actions { max-width: 100%; text-align: right; }
+.share-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.share-feedback { min-height: 16px; margin-top: 7px; font-size: 10px; color: var(--muted); }
+.copy-fallback { height: 38px; font-family: var(--mono); font-size: 11px; margin-top: 5px; }
+.room-code-label strong { user-select: all; }
 .match-layout { display: grid; grid-template-columns: minmax(0, 1fr) 285px; gap: 30px; }
 .court-section { min-width: 0; }
 .scoreboard { display: flex; justify-content: space-between; align-items: center; background: #edece2; padding: 19px 25px; border: 1px solid #d9dbce; border-bottom: 0; }
