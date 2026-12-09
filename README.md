@@ -31,7 +31,9 @@ Both processes reload when their source files change.
 ## Playing together
 
 1. Enter a name and create a room. The server assigns the first available paddle.
-2. Copy the invite URL or share the six-character room code with a friend.
+2. Use **Copy code** to share only the six-character room code, or **Copy invite**
+   to share a complete join link. If clipboard access is unavailable, select the
+   provided text to copy it manually.
 3. The second player joins with their own name. Rooms hold exactly two players.
 4. Both players select **I'm ready**. This starts a fresh game with a one-second serve delay.
 5. Hold **W / S** or **↑ / ↓** to move your assigned paddle. On touchscreens,
@@ -42,6 +44,10 @@ releases your seat and returns the remaining player to the lobby. The displayed
 score stays until both players ready up again, which resets the game. A reconnect
 returns to the welcome screen with the previous room code prefilled; join again
 if that room still exists. Empty rooms are removed. Server restarts clear all rooms.
+
+The sun/moon switch in the header changes between light and dark themes. Your
+choice is remembered locally and synchronized across open tabs. Before you choose,
+the app follows your system preference; the theme is applied before the page paints.
 
 To play on two devices on your local network, run the server in one terminal and
 expose Vite in another:
@@ -158,7 +164,8 @@ verify assignments, full-room rejection, ownership, forged-state rejection,
 expired-input recovery, room isolation, disconnects, seat reuse, and room cleanup.
 
 Browser checks cover the two-player create/join/ready flow, canvas paddle ownership
-under keyboard input, leaving, and desktop/mobile layouts. Temporary browser
+under keyboard input, leaving, exact clipboard contents, manual copy fallback,
+theme persistence and tab synchronization, and desktop/mobile layouts. Temporary browser
 artifacts are ignored under `output/playwright/` and `.playwright-cli/`.
 
 At implementation time, `npm audit` reports three high-severity findings stemming

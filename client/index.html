@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f3eb" />
+    <script>
+      // Apply the theme before the page renders to avoid a bright flash on reload.
+      (() => {
+        let theme;
+        try { theme = localStorage.getItem('pong-theme'); } catch {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#141c1a' : '#f5f3eb';
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="description" content="A little friendly competition. Create a private Pong room, invite a friend, and let it rally." />
     <title>Pong Club — A little friendly competition</title>
