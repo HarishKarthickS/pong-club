@@ -37,11 +37,14 @@ export default function GameCanvas({ room, player }: Props) {
 
       ctx.strokeStyle = '#476059';
       ctx.lineWidth = 1;
-      ctx.strokeRect(16.5, 16.5, court.width - 33, court.height - 33);
+      // The server clamps paddles to y=0..height and bounces the ball at the
+      // canvas edges. Draw those same bounds, rather than a decorative inset
+      // that makes valid movement appear to leave the playing area.
+      ctx.strokeRect(0.5, 0.5, court.width - 1, court.height - 1);
       ctx.setLineDash([5, 9]);
       ctx.beginPath();
-      ctx.moveTo(court.width / 2, 17);
-      ctx.lineTo(court.width / 2, court.height - 17);
+      ctx.moveTo(court.width / 2, 0);
+      ctx.lineTo(court.width / 2, court.height);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
