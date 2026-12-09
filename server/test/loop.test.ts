@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import test from 'node:test';
-import { FIXED_DT } from '../src/game/config.js';
-import { createFixedStepper, createGameLoop, MAX_CATCH_UP_STEPS } from '../src/game/loop.js';
-import { step } from '../src/game/physics.js';
-import { createGameState } from '../src/game/state.js';
+import { FIXED_DT } from '../src/game/config.mjs';
+import { createFixedStepper, createGameLoop, MAX_CATCH_UP_STEPS } from '../src/game/loop.mjs';
+import { step } from '../src/game/physics.mjs';
+import { createGameState } from '../src/game/state.mjs';
 
 test('one second produces exactly 30 updates with a constant timestep', () => {
   const timesteps: number[] = [];

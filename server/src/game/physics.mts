@@ -1,6 +1,6 @@
-import { FIXED_DT, GAME } from './config.js';
-import { createGameState } from './state.js';
-import type { GameState, Player, PlayerInputs } from './types.js';
+import { FIXED_DT, GAME } from './config.mjs';
+import { createGameState } from './state.mjs';
+import type { GameState, Player, PlayerInputs } from './types.mjs';
 
 const EPSILON = 1e-9;
 const clamp = (value: number, min: number, max: number) =>

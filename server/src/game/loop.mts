@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { FIXED_DT, GAME } from './config.js';
+import { FIXED_DT, GAME } from './config.mjs';
 
 // After a long pause, discard excess elapsed time instead of blocking the
 // event loop with an unbounded backlog of simulation work.

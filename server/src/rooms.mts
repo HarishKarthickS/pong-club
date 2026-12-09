@@ -2,10 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { Server } from 'socket.io';
 import type { ClientEvents, ServerEvents, GameState, Player, PlayerInputs, RoomState } from '../../shared/protocol.js';
-import { GAME } from './game/config.js';
-import { createGameLoop } from './game/loop.js';
-import { step } from './game/physics.js';
-import { createGameState } from './game/state.js';
+import { GAME } from './game/config.mjs';
+import { createGameLoop } from './game/loop.mjs';
+import { step } from './game/physics.mjs';
+import { createGameState } from './game/state.mjs';
 
 interface Seat {
   socketId: string;

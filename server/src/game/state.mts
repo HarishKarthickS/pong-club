@@ -1,5 +1,5 @@
-import { GAME } from './config.js';
-import type { GameState } from './types.js';
+import { GAME } from './config.mjs';
+import type { GameState } from './types.mjs';
 
 export function createGameState(): GameState {
   return {

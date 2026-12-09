@@ -1,4 +1,4 @@
-import { createPongServer } from './app.js';
+import { createPongServer } from './createServer.mjs';
 
 const port = Number(process.env.PORT ?? 3001);
 const server = createPongServer();

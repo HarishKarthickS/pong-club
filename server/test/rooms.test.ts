@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
+import { Server as HttpServer } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import test, { type TestContext } from 'node:test';
 import { io, type Socket } from 'socket.io-client';
 import type { JoinResult, RoomState } from '../../shared/protocol.js';
-import { createPongServer } from '../src/app.js';
+import { createPongServer } from '../src/createServer.mjs';
 
 async function setup(t: TestContext) {
   const server = createPongServer();
@@ -34,6 +35,20 @@ async function setup(t: TestContext) {
 
 const request = (socket: Socket, event: string, ...args: unknown[]) =>
   socket.timeout(2000).emitWithAck(event, ...args);
+
+test('Vercel entrypoint exports a working HTTP server rather than the factory', { timeout: 10000 }, async t => {
+  const { default: server } = await import('../src/app.mjs');
+  assert.ok(server instanceof HttpServer);
+  t.after(() => new Promise<void>((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  }));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = (server.address() as AddressInfo).port;
+  const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: 'ok' });
+});
 
 function joined(result: JoinResult) {
   assert.ok(result.ok, !result.ok ? result.error : '');

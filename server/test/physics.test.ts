@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FIXED_DT, GAME } from '../src/game/config.js';
-import { step } from '../src/game/physics.js';
-import { createGameState } from '../src/game/state.js';
-import type { PlayerInputs } from '../src/game/types.js';
+import { FIXED_DT, GAME } from '../src/game/config.mjs';
+import { step } from '../src/game/physics.mjs';
+import { createGameState } from '../src/game/state.mjs';
+import type { PlayerInputs } from '../src/game/types.mjs';
 
 const idle: PlayerInputs = { left: 0, right: 0 };
 const near = (actual: number, expected: number) =>
