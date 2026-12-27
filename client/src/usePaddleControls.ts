@@ -20,16 +20,15 @@ export function usePaddleControls(active: boolean) {
       send(up === down ? 0 : up ? -1 : 1);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!controlled.has(event.code)) return;
+      if (!controlled.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target;
-      if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"]')) return;
+      if (target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]')) return;
       event.preventDefault();
       if (!keys.has(event.code)) { keys.add(event.code); update(); }
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (!controlled.has(event.code)) return;
+      if (!keys.delete(event.code)) return;
       event.preventDefault();
-      keys.delete(event.code);
       update();
     };
     const release = () => { keys.clear(); send(0); };

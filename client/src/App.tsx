@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Direction, Player, RoomState } from '../../shared/protocol.js';
+import type { Direction, Player, RoomState, WinningScore } from '../../shared/protocol.js';
 import GameCanvas from './GameCanvas';
 import { usePaddleControls } from './usePaddleControls';
 import { useRoom } from './useRoom';
@@ -44,8 +44,8 @@ export default function App() {
         <ol><li>Create a room and share its invite, or join with a six-character code.</li>
           <li>Both players select “I’m ready” to start a new game.</li>
           <li>Hold <kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd> to move your paddle. Touch controls work too.</li>
-          <li>Send the ball past your opponent to score. Edge hits change the angle. Scores keep running for as long as you like.</li></ol>
-        <p>If someone leaves, the game returns to the lobby. Ready up together to start fresh.</p>
+          <li>Send the ball past your opponent to score. Edge hits change the angle. Reach the room’s point target to win.</li></ol>
+        <p>After the final point, both players can choose a rematch in the same room.</p>
         <button className="primary" onClick={() => help.current?.close()}>Let’s play <span aria-hidden="true">→</span></button>
       </dialog>
     </div>
@@ -56,13 +56,14 @@ interface WelcomeProps {
   connected: boolean;
   busy: boolean;
   error: string;
-  join: (mode: 'create' | 'join', name: string, code: string) => Promise<void>;
+  join: (mode: 'create' | 'join', name: string, code: string, winningScore: WinningScore) => Promise<void>;
 }
 
 function Welcome({ connected, busy, error, join }: WelcomeProps) {
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const invite = new URLSearchParams(window.location.search).get('room') ?? '';
   const [mode, setMode] = useState<'create' | 'join'>(invite ? 'join' : 'create');
+  const [winningScore, setWinningScore] = useState<WinningScore>(7);
   const [code, setCode] = useState(invite.toUpperCase().slice(0, 6));
   const [name, setName] = useState(() => {
     try { return sessionStorage.getItem('pong-name') ?? ''; } catch { return ''; }
@@ -75,7 +76,7 @@ function Welcome({ connected, busy, error, join }: WelcomeProps) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     try { sessionStorage.setItem('pong-name', name.trim()); } catch { /* Storage is optional. */ }
-    void join(mode, name.trim(), code);
+    void join(mode, name.trim(), code, winningScore);
   };
 
   return <main className="welcome">
@@ -104,9 +105,17 @@ function Welcome({ connected, busy, error, join }: WelcomeProps) {
         <div className="input-shell"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg><input id="player-name" autoComplete="nickname" placeholder="Your name goes here" maxLength={20} required value={name} onChange={event => setName(event.target.value)} /></div>
         {mode === 'join' ? <div className="code-field"><label htmlFor="room-code">ROOM CODE <span>Six characters. One good match.</span></label>
           <input id="room-code" className="code-input" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="A1B2C3" pattern="[A-Fa-f0-9]{6}" maxLength={6} required value={code} onChange={event => setCode(event.target.value.toUpperCase())} />
-        </div> : <div className="private-note"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg><p>Your table. Your people.<br /><span>Create a private room and invite your favorite rival.</span></p></div>}
+        </div> : <fieldset className="match-format" disabled={busy}>
+          <legend>FIRST TO</legend>
+          <div className="format-options">{([5, 7, 11] as const).map(points =>
+            <label key={points} className={winningScore === points ? 'selected' : ''}>
+              <input type="radio" name="winning-score" value={points} checked={winningScore === points} onChange={() => setWinningScore(points)} />
+              <span>{points} points</span>
+            </label>
+          )}</div>
+        </fieldset>}
         {error && <p className="error-message" role="alert">{error}</p>}
-        <button className="primary" disabled={!connected || busy} type="submit">{busy ? 'Pulling up a chair…' : !connected ? 'Connecting…' : mode === 'create' ? 'Create my room' : 'Join the table'}<span aria-hidden="true">→</span></button>
+        <button className="primary" disabled={!connected || busy || !name.trim()} type="submit">{busy ? 'Pulling up a chair…' : !connected ? 'Connecting…' : mode === 'create' ? 'Create my room' : 'Join the table'}<span aria-hidden="true">→</span></button>
       </form>
       <div className="card-footnote"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 10 3 3 7-7" /></svg>No downloads. No sign-ups. Just a good game.</div>
       <div className="quick-controls"><span>QUICK CONTROLS</span><div><kbd>W</kbd><kbd>S</kbd><small>or</small><kbd>↑</kbd><kbd>↓</kbd><small>to move</small></div></div>
@@ -133,6 +142,12 @@ interface RoomProps {
 
 function RoomView({ room, player, connected, busy, error, controlsEnabled, ready, leave }: RoomProps) {
   const playing = room.phase === 'playing';
+  const finished = room.phase === 'finished';
+  const winnerName = room.winner ? room.players[room.winner]?.name : undefined;
+  const scoreText = room.game.score.left + ' to ' + room.game.score.right;
+  const serveTowardsYou = room.game.serve.direction === (player === 'left' ? -1 : 1);
+  const serving = playing && room.game.serve.remaining > 0;
+  const matchPoint = playing && Math.max(room.game.score.left, room.game.score.right) === room.winningScore - 1;
   const control = usePaddleControls(playing && connected && controlsEnabled);
   const [copyStatus, setCopyStatus] = useState('');
   const [copied, setCopied] = useState<'code' | 'invite' | null>(null);
@@ -141,8 +156,14 @@ function RoomView({ room, player, connected, busy, error, controlsEnabled, ready
   const [focused, setFocused] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const courtSection = useRef<HTMLElement>(null);
+  const matchStatus = useRef<HTMLDivElement>(null);
+  const moveFocusOnStart = useRef(false);
   const bothPresent = !!room.players.left && !!room.players.right;
   const myReady = room.players[player]?.ready;
+  const rival = room.players[player === 'left' ? 'right' : 'left'];
+  const readyLabel = finished
+    ? myReady ? 'Cancel rematch' : 'Rematch'
+    : myReady ? 'Cancel ready' : 'I’m ready';
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
   useEffect(() => {
@@ -153,6 +174,10 @@ function RoomView({ room, player, connected, busy, error, controlsEnabled, ready
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, []);
   useEffect(() => {
+    if (playing && moveFocusOnStart.current) {
+      matchStatus.current?.focus({ preventScroll: true });
+      moveFocusOnStart.current = false;
+    }
     if (playing && window.matchMedia('(max-width: 800px)').matches) {
       courtSection.current?.scrollIntoView({ block: 'start' });
     }
@@ -188,10 +213,10 @@ function RoomView({ room, player, connected, busy, error, controlsEnabled, ready
 
   return <main className="room-view">
     <div className="room-toolbar"><button className="text-button leave-button" disabled={busy} onClick={() => void leave()}>← Leave room</button>
-      <span className="eyebrow">{playing ? 'THE RIVALRY IS LIVE' : 'YOU’RE IN GOOD COMPANY'}</span><div className="room-tools">
+      <span className="eyebrow">{finished ? 'MATCH COMPLETE' : playing ? 'LIVE MATCH' : 'PRIVATE ROOM'}</span><div className="room-tools">
         {document.fullscreenEnabled && <button className="focus-button toolbar-focus" aria-label="Focus court" title="Open the court in fullscreen" onClick={() => void focusCourt()}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M7 2H2v5m11-5h5v5M2 13v5h5m11-5v5h-5" /></svg><span>Focus court</span></button>}
         <span className="room-code-label"><i /> ROOM <strong>{room.code}</strong></span></div></div>
-    <div className="room-heading"><div><span className="eyebrow">{playing ? 'YOUR SIDE. YOUR NEXT POINT.' : 'A PRIVATE TABLE. A PROPER GOOD TIME.'}</span><h1>{playing ? 'LET IT RALLY.' : 'THE TABLE IS YOURS.'}</h1></div>
+    <div className="room-heading"><div><span className="eyebrow">{'FIRST TO ' + room.winningScore}</span><h1>{finished ? 'THAT’S THE MATCH.' : playing ? 'LET IT RALLY.' : 'THE TABLE IS YOURS.'}</h1></div>
       <div className="share-actions"><div className="share-buttons">
         <button className="outline-button" onClick={() => void copyRoom('code')}>{copied === 'code' ? 'Code copied' : 'Copy code'} <span aria-hidden="true">{copied === 'code' ? '✓' : '⧉'}</span></button>
         <button className="outline-button" onClick={() => void copyRoom('invite')}>{copied === 'invite' ? 'Invite copied' : 'Copy invite'} <span aria-hidden="true">{copied === 'invite' ? '✓' : '↗'}</span></button>
@@ -201,40 +226,63 @@ function RoomView({ room, player, connected, busy, error, controlsEnabled, ready
 
     <div className="match-layout">
       <section ref={courtSection} className="court-section" aria-label="Pong match">
-        <div className="scoreboard" aria-live="polite" aria-atomic="true">
+        <div ref={matchStatus} className="scoreboard" role="group" tabIndex={-1} aria-label="Match scoreboard">
           <div className={player === 'left' ? 'score-player yours' : 'score-player'}><span><i className="player-dot" />{room.players.left?.name ?? 'Open seat'}<small>{player === 'left' ? 'YOUR PADDLE' : 'LEFT PADDLE'}</small></span><strong>{String(room.game.score.left).padStart(2, '0')}</strong></div>
-          <span className="score-divider"><i className={playing ? 'live-dot' : 'idle-dot'} />{playing ? 'LIVE MATCH' : 'WARMING UP'}<b>:</b></span>
+          <span className="score-divider"><i className={playing ? 'live-dot' : 'idle-dot'} />{finished ? 'FINAL SCORE' : matchPoint ? 'MATCH POINT' : playing ? 'LIVE MATCH' : 'LOBBY'}<b aria-hidden="true">:</b></span>
           <div className={player === 'right' ? 'score-player yours right' : 'score-player right'}><span><i className="player-dot" />{room.players.right?.name ?? 'Open seat'}<small>{player === 'right' ? 'YOUR PADDLE' : 'RIGHT PADDLE'}</small></span><strong>{String(room.game.score.right).padStart(2, '0')}</strong></div>
         </div>
+        <p className="sr-only" role="status" aria-atomic="true">
+          {finished ? winnerName + ' won. Final score ' + scoreText + '.'
+            : playing ? 'Score ' + scoreText + '.' + (matchPoint ? ' Match point.' : '') + (serving ? (serveTowardsYou ? ' Serve to you.' : ' Serve to your opponent.') : '') : ''}
+        </p>
         <div className="court-wrap">
           <GameCanvas room={room} player={player} />
-          {!playing && <div className="court-overlay"><span className="lobby-emblem" aria-hidden="true"><i /><b /><i /></span><span className="eyebrow">GOOD GAMES START WITH GOOD COMPANY</span><h2>{bothPresent ? 'LET’S MAKE IT A MATCH.' : 'SAVE A SEAT FOR YOUR RIVAL.'}</h2><p>{bothPresent ? 'You’re both here. Ready up and make the first point count.' : 'Send an invite. Bring a friend. The next rally is waiting.'}</p><span className="waiting-indicator"><i />{bothPresent ? 'Ready when you both are' : 'Waiting for your second player'}</span></div>}
-          {playing && room.game.serve.remaining > 0 && <div className="serve-indicator" role="status">Next serve <strong>{Math.ceil(room.game.serve.remaining)}</strong></div>}
+          {finished && <div className="court-overlay result-overlay">
+            <span className="eyebrow">FINAL SCORE</span>
+            <h2>{room.winner === player ? 'YOU WIN.' : 'GOOD GAME.'}</h2>
+            <p>{winnerName} won the match.</p>
+          </div>}
+          {!playing && !finished && <div className="court-overlay"><span className="lobby-emblem" aria-hidden="true"><i /><b /><i /></span><span className="eyebrow">GOOD GAMES START WITH GOOD COMPANY</span><h2>{bothPresent ? 'LET’S MAKE IT A MATCH.' : 'SAVE A SEAT FOR YOUR RIVAL.'}</h2><p>{bothPresent ? 'You’re both here. Ready up and make the first point count.' : 'Send an invite. Bring a friend. The next rally is waiting.'}</p><span className="waiting-indicator"><i />{bothPresent ? 'Ready when you both are' : 'Waiting for your second player'}</span></div>}
+          {serving && <div className="serve-indicator" aria-hidden="true">{serveTowardsYou ? "Serve to you" : "Serve to opponent"} <strong>{Math.ceil(room.game.serve.remaining)}</strong></div>}
         </div>
-        <div className="court-bottom"><span><i className="your-paddle" /> YOUR PADDLE IS ON THE {player.toUpperCase()}</span>{focused && <button className="focus-button" onClick={() => void focusCourt()}>↙ Exit fullscreen</button>}<span className="court-sync">{playing ? 'LIVE & IN SYNC' : 'YOUR PRIVATE TABLE'} <i className="live-dot" /></span></div>
+        <div className="court-bottom"><span><i className="your-paddle" /> YOUR PADDLE IS ON THE {player.toUpperCase()}</span>{focused && <button className="focus-button" onClick={() => void focusCourt()}>↙ Exit fullscreen</button>}<span className="court-sync">{playing ? 'LIVE & IN SYNC' : 'FIRST TO ' + room.winningScore} <i className="live-dot" /></span></div>
+        {error && <p className="error-message" role="alert">{error}</p>}
         {focusError && <p className="focus-error" role="status">{focusError}</p>}
-        <div className="touch-controls" aria-label="Paddle controls">
-          {([-1, 1] as Direction[]).map(direction => <button key={direction} disabled={!playing} aria-label={direction === -1 ? 'Move paddle up' : 'Move paddle down'}
+        {!playing && <div className="court-ready">
+          <div role="status">
+            <strong>{finished ? 'Play again?' : bothPresent ? 'Ready to serve?' : 'Waiting for an opponent'}</strong>
+            <p>{myReady ? 'Waiting for your opponent.'
+              : rival?.ready ? 'Your opponent is ready.'
+              : finished ? 'Both players must choose a rematch.'
+              : bothPresent ? 'Both players must be ready.'
+              : 'Share the invite so a friend can join.'}</p>
+          </div>
+          <button className={myReady ? 'outline-button' : 'primary'} disabled={!connected || busy || !bothPresent}
+            onClick={event => {
+              moveFocusOnStart.current = event.currentTarget === document.activeElement && !myReady;
+              void ready();
+            }}>
+            {busy ? 'One moment…' : readyLabel}
+          </button>
+        </div>}
+        {playing && <div className="touch-controls" aria-label="Paddle controls">
+          {([-1, 1] as Direction[]).map(direction => <button key={direction} disabled={!connected || !controlsEnabled} aria-label={direction === -1 ? 'Move paddle up' : 'Move paddle down'}
             onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); control(direction); }}
             onPointerUp={() => control(0)} onPointerCancel={() => control(0)} onLostPointerCapture={() => control(0)}
             onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); control(direction); } }}
             onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') control(0); }} onBlur={() => control(0)}>
             {direction === -1 ? '↑' : '↓'}<span>{direction === -1 ? 'UP' : 'DOWN'}</span></button>)}
-        </div>
+        </div>}
       </section>
 
       <aside className="room-panel">
         <div className="panel-heading"><span className="eyebrow">THE LINEUP</span><span><i />{bothPresent ? '2' : '1'} / 2 PLAYERS</span></div>
         <div className="players-list">{(['left', 'right'] as const).map((side, index) => <div key={side} className={`player-seat ${side === player ? 'own-seat' : ''} ${!room.players[side] ? 'empty-seat' : ''}`}>
           <span className="seat-avatar">{room.players[side]?.name.slice(0, 1).toUpperCase() || '+'}</span>
-          <div><strong>{room.players[side]?.name || 'A seat for your rival'}{side === player && <small>YOU</small>}</strong><span>{!room.players[side] ? 'Send them the invite' : playing ? `${side === 'left' ? 'Left' : 'Right'} paddle` : room.players[side]?.ready ? 'Ready to rally' : 'Getting settled'}</span></div>
+          <div><strong>{room.players[side]?.name || 'A seat for your rival'}{side === player && <small>YOU</small>}</strong><span>{!room.players[side] ? 'Send them the invite' : playing ? `${side === 'left' ? 'Left' : 'Right'} paddle` : room.players[side]?.ready ? 'Ready' : finished ? 'Finished match' : 'Getting settled'}</span></div>
           <span className={room.players[side]?.ready ? 'seat-status ready' : 'seat-status'}>{room.players[side]?.ready ? '✓' : `0${index + 1}`}</span>
         </div>)}</div>
-        {!playing ? <div className="ready-area"><p>{myReady ? 'Your paddle is ready. Your rival’s up next.' : 'All settled? Let your rival know you’re ready.'}</p>
-          <button className={myReady ? 'outline-button full' : 'primary'} disabled={busy || !connected} onClick={() => void ready()}>{busy ? 'One moment…' : myReady ? 'Cancel ready' : 'I’m ready'} <span aria-hidden="true">{myReady ? '↶' : '→'}</span></button>
-          <small>Both players ready = game on.</small></div>
-          : <div className="live-note"><span className="eyebrow"><i className="live-dot" /> YOU’RE IN PLAY</span><h2>FIND YOUR<br /><em>RALLY RHYTHM.</em></h2><p>Good reflexes. Better rivalries.</p></div>}
-        {error && <p className="error-message" role="alert">{error}</p>}
+        <div className="match-rule"><span>WIN CONDITION</span><strong>First to {room.winningScore}</strong></div>
         <div className="controls-guide"><span className="eyebrow">YOUR MOVES</span><div><span>Move up</span><span><kbd>W</kbd><small>or</small><kbd>↑</kbd></span></div><div><span>Move down</span><span><kbd>S</kbd><small>or</small><kbd>↓</kbd></span></div><p>Hold a key. Own your side of the table.</p></div>
       </aside>
     </div>

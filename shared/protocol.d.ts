@@ -1,5 +1,6 @@
 // Type-only contract shared by the browser and server. No physics runs here.
 export type Player = 'left' | 'right';
+export type WinningScore = 5 | 7 | 11;
 export type Direction = -1 | 0 | 1;
 export type PlayerInputs = Record<Player, Direction>;
 
@@ -23,7 +24,9 @@ export interface CourtConfig {
 
 export interface RoomState {
   code: string;
-  phase: 'waiting' | 'playing';
+  phase: 'waiting' | 'playing' | 'finished';
+  winningScore: WinningScore;
+  winner: Player | null;
   players: Record<Player, { name: string; ready: boolean } | null>;
   game: GameState;
   court: CourtConfig;
@@ -33,7 +36,7 @@ export type ActionResult = { ok: true } | { ok: false; error: string };
 export type JoinResult = { ok: true; room: RoomState; player: Player } | { ok: false; error: string };
 
 export interface ClientEvents {
-  'room:create': (payload: { name: string }, reply: (result: JoinResult) => void) => void;
+  'room:create': (payload: { name: string; winningScore?: WinningScore }, reply: (result: JoinResult) => void) => void;
   'room:join': (payload: { name: string; code: string }, reply: (result: JoinResult) => void) => void;
   'room:ready': (ready: boolean, reply: (result: ActionResult) => void) => void;
   'room:leave': (reply: (result: ActionResult) => void) => void;

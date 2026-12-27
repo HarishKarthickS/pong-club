@@ -21,17 +21,19 @@ export default function GameCanvas({ room, player }: Props) {
     const element = canvas.current;
     const ctx = element?.getContext('2d');
     if (!element || !ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let animation = 0;
 
     const draw = (now: number) => {
       const { previous, current, received } = frames.current;
       const { court, game } = current;
-      if (element.width !== court.width * dpr || element.height !== court.height * dpr) {
-        element.width = court.width * dpr;
-        element.height = court.height * dpr;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.round(court.width * dpr);
+      const height = Math.round(court.height * dpr);
+      if (element.width !== width || element.height !== height) {
+        element.width = width;
+        element.height = height;
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(width / court.width, 0, 0, height / court.height, 0, 0);
       ctx.fillStyle = '#102921';
       ctx.fillRect(0, 0, court.width, court.height);
 

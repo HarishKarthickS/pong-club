@@ -93,6 +93,8 @@ em { font-weight: inherit; }
 .theme-toggle:hover { border-color: var(--red); }
 .eyebrow { font: 9px/1.7 var(--mono); letter-spacing: 1.3px; }
 
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
 /* Welcome: a sports-poster headline, a living court, and a clear entry form. */
 .welcome { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(360px, .95fr); gap: 0 76px; padding-top: 60px; }
 .hero { min-width: 0; padding-top: 5px; }
@@ -149,10 +151,14 @@ input:focus { background: var(--input-focus); border-color: var(--red); }
 .input-shell { position: relative; }
 .input-shell > svg { position: absolute; top: 50%; left: 15px; transform: translateY(-50%); width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.4; }
 .input-shell > input { padding-left: 44px; }
-.private-note { display: flex; align-items: center; gap: 13px; margin: 19px 0 22px; padding: 15px; min-height: 83px; background: var(--input); border: 1px dashed var(--outline); border-radius: 10px; }
-.private-note > svg { width: 24px; height: 24px; flex-shrink: 0; fill: none; stroke: var(--red); stroke-width: 1.4; }
-.private-note p { font-size: 11px; font-weight: 700; line-height: 1.8; }
-.private-note p > span { display: inline-block; font-size: 10px; color: var(--muted); font-weight: 400; }
+.match-format { min-width: 0; margin: 18px 0; padding: 0; border: 0; }
+.match-format legend { margin-bottom: 7px; color: var(--muted); font: 9px var(--mono); letter-spacing: .8px; }
+.format-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.format-options label { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.format-options label.selected { border-color: var(--red); background: var(--surface-selected); }
+.format-options label:has(input:focus-visible) { outline: 2px solid var(--red); outline-offset: 2px; }
+.format-options label input { appearance: auto; width: 13px; height: 13px; min-width: 13px; padding: 0; margin: 0; accent-color: var(--red); }
+.format-options label span { margin: 0; color: var(--ink); font-size: 10px; white-space: nowrap; }
 .code-field { margin: 20px 0 23px; }
 .code-input { font: 18px var(--mono); letter-spacing: 6px; }
 .primary { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 53px; padding: 14px 18px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 800; }
@@ -247,6 +253,14 @@ kbd { display: inline-flex; align-items: center; justify-content: center; width:
 .focus-button { display: flex; align-items: center; gap: 6px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); padding: 4px 7px; font-size: 10px; }
 .focus-button:hover { background: var(--hover); color: var(--ink); }
 .focus-error { padding: 0 17px 12px; font-size: 11px; color: var(--muted); }
+.court-ready { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 17px; border-top: 1px solid var(--line); }
+.court-ready strong { font: 600 23px/1 var(--display); }
+.court-ready p { color: var(--muted); font-size: 11px; margin-top: 5px; }
+.court-ready button { width: auto; min-width: 123px; min-height: 44px; justify-content: center; padding: 10px 14px; }
+.result-overlay h2 { color: var(--accent); font-size: clamp(38px, 7vw, 84px); }
+.result-overlay p { font-size: 14px; overflow-wrap: anywhere; }
+.court-section > .error-message { margin: 12px 17px; }
+.scoreboard:focus-visible { outline: 2px solid var(--red); outline-offset: -4px; }
 .touch-controls { display: none; }
 .room-panel { padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
@@ -265,21 +279,15 @@ kbd { display: inline-flex; align-items: center; justify-content: center; width:
 .player-seat > div > span { display: block; margin-top: 5px; font-size: 9px; color: var(--muted); line-height: 1.4; }
 .seat-status { margin-left: auto; color: var(--muted); font: 8px var(--mono); }
 .seat-status.ready { color: var(--success); font-size: 14px; }
-.ready-area { margin: 21px 0 25px; }
-.ready-area > p { margin-bottom: 15px; font-size: 11px; line-height: 1.85; color: var(--muted); }
-.ready-area > small { display: block; text-align: center; margin-top: 10px; font-size: 9px; color: var(--muted); }
+.match-rule { display: grid; gap: 4px; margin: 18px 0; padding: 12px; border-left: 2px solid var(--red); background: var(--surface-selected); }
+.match-rule span { color: var(--muted); font: 8px var(--mono); letter-spacing: .5px; }
+.match-rule strong { font: 600 24px/1 var(--display); }
 .controls-guide { border-top: 1px solid var(--line); padding-top: 20px; }
 .controls-guide > .eyebrow { display: block; margin-bottom: 15px; font-size: 8px; color: var(--muted); }
 .controls-guide > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 10px; }
 .controls-guide > div > span:last-child { display: flex; align-items: center; gap: 6px; }
 .controls-guide small { color: var(--muted); font-size: 8px; }
 .controls-guide > p { color: var(--muted); font-size: 9px; line-height: 1.7; margin-top: 14px; }
-.live-note { padding: 24px 0; }
-.live-note > .eyebrow { font-size: 8px; color: var(--muted); }
-.live-note h2 { font: 600 42px/.9 var(--display); margin-top: 15px; }
-.live-note h2 em { color: var(--red); }
-.live-note p { color: var(--muted); font-size: 10px; margin-top: 13px; }
-.room-panel .error-message { margin-top: 18px; }
 .room-footnote { display: flex; justify-content: center; align-items: baseline; gap: 12px; margin: 28px 0 30px; color: var(--muted); }
 .room-footnote > span:first-child { font-size: 12px; line-height: 1.5; }
 .footnote-signoff { display: inline-flex; align-items: center; gap: 10px; }
@@ -290,6 +298,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; width:
 .court-section:fullscreen .game-canvas { width: 100%; height: 100%; max-width: 100%; object-fit: contain; }
 .court-section:fullscreen .scoreboard { padding: 12px 24px 22px; min-height: 85px; }
 .court-section:fullscreen .court-bottom { padding: 14px 24px 0; flex-shrink: 0; }
+.court-section:fullscreen .court-ready { flex-shrink: 0; margin-top: 10px; }
 .court-section:fullscreen .touch-controls { padding-top: 12px; }
 
 /* All three animations share a clock. At each quarter of the rally the ball's
@@ -383,15 +392,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; width:
   .players-list { grid-template-columns: 1fr 1fr; }
   .player-seat { padding: 14px; }
   .player-seat strong { font-size: 12px; }
-  .ready-area { margin-bottom: 24px; }
-  .ready-area .primary, .ready-area .outline-button { min-height: 52px; }
-  .ready-area > p { font-size: 12px; }
   .controls-guide { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
   .controls-guide > .eyebrow, .controls-guide > p { grid-column: 1 / -1; }
   .controls-guide > div { font-size: 11px; }
   .controls-guide p { margin-top: 5px; }
-  .live-note { display: none; }
-  .live-note + .controls-guide { margin-top: 22px; }
   .room-footnote { margin: 25px 0 8px; }
 }
 @media (max-width: 480px) {
@@ -432,8 +436,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; width:
   .mode-tabs button { font-size: 10px; }
   label { font-size: 8px; }
   label span { font-size: 8px; }
-  .private-note { padding: 13px; }
-  .private-note p > span { font-size: 9px; }
   .quick-controls { flex-wrap: wrap; gap: 12px; }
   .quick-controls > div { gap: 4px; }
   .quick-controls > div kbd { width: 24px; height: 26px; }
@@ -472,6 +474,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; width:
   .waiting-indicator { font-size: 6px; padding: 7px 9px; margin-top: 13px; }
   .court-bottom { padding: 12px; gap: 8px; font-size: 6px; letter-spacing: 0; }
   .court-sync { display: none !important; }
+  .court-ready { padding: 12px; }
+  .result-overlay p { font-size: 12px; }
   .focus-button { font-size: 8px; gap: 4px; padding: 4px; }
   .focus-button svg { width: 12px; height: 12px; }
   .touch-controls { padding: 0 12px 12px; gap: 8px; }
