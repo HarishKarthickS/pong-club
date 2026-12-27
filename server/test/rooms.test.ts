@@ -55,12 +55,12 @@ function joined(result: JoinResult) {
   return result;
 }
 
-function waitState(socket: Socket, matches: (state: RoomState) => boolean): Promise<RoomState> {
+function waitState(socket: Socket, matches: (state: RoomState) => boolean, timeoutMs = 3000): Promise<RoomState> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       socket.off('room:state', listener);
       reject(new Error('Timed out waiting for room state'));
-    }, 3000);
+    }, timeoutMs);
     const listener = (state: RoomState) => {
       if (!matches(state)) return;
       clearTimeout(timeout);
@@ -78,10 +78,14 @@ test('rooms assign seats, validate requests, and reject extra players', { timeou
   const outsider = await connect();
   assert.equal((await request(host, 'room:create', { name: ' ' })).ok, false);
   assert.equal((await request(host, 'room:create', null)).ok, false);
+  for (const winningScore of [null, '5', 0, 6, 12]) {
+    assert.equal((await request(host, 'room:create', { name: 'Harish', winningScore })).ok, false);
+  }
   const created = joined(await request(host, 'room:create', { name: 'Harish' }));
   assert.equal(created.player, 'left');
   assert.match(created.room.code, /^[A-F0-9]{6}$/);
   assert.equal(created.room.game.tick, 0);
+  assert.equal(created.room.winningScore, 7);
   assert.equal((await request(host, 'room:create', { name: 'Again' })).ok, false);
   assert.equal((await request(guest, 'room:join', { name: 'Guest', code: 'NOPE' })).ok, false);
   const second = joined(await request(guest, 'room:join', { name: 'Guest', code: created.room.code.toLowerCase() }));
@@ -182,4 +186,48 @@ test('room broadcasts are isolated and leaving frees seats and deletes empty roo
   await request(replacement, 'room:leave');
   const failed = await request(replacement, 'room:join', { name: 'New', code: first.room.code });
   assert.equal(failed.ok, false);
+});
+
+test('a completed first-to-five match freezes the result and both players must accept a rematch', { timeout: 15000 }, async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const connect = await setup(t);
+  const left = await connect();
+  const right = await connect();
+  const created = joined(await request(left, 'room:create', { name: 'Left', winningScore: 5 }));
+  const guest = joined(await request(right, 'room:join', { name: 'Right', code: created.room.code }));
+  assert.equal(guest.room.winningScore, 5);
+
+  await request(left, 'room:ready', true);
+  await request(right, 'room:ready', true);
+
+  // Idle paddles miss the angled serve. Advance the monotonic clock faster
+  // while the actual server and clients exchange regular Socket.IO snapshots.
+  const finalLeft = waitState(left, state => state.phase === 'finished', 10000);
+  const finalRight = waitState(right, state => state.phase === 'finished', 10000);
+  const clock = setInterval(() => { now += 200; }, 25);
+  t.after(() => clearInterval(clock));
+  const [result, guestResult] = await Promise.all([finalLeft, finalRight]);
+  assert.deepEqual(result, guestResult);
+  assert.deepEqual(result.game.score, { left: 5, right: 0 });
+  assert.equal(result.winner, 'left');
+  assert.equal(result.players.left?.ready, false);
+  assert.equal(result.players.right?.ready, false);
+  clearInterval(clock);
+
+  right.emit('player:input', 1);
+  for (const ready of [true, false, true]) {
+    const unchanged = waitState(right, state => state.phase === 'finished' && state.players.left?.ready === ready);
+    assert.equal((await request(left, 'room:ready', ready)).ok, true);
+    assert.deepEqual((await unchanged).game, result.game);
+  }
+
+  const restarted = waitState(left, state => state.phase === 'playing');
+  assert.equal((await request(right, 'room:ready', true)).ok, true);
+  const rematch = await restarted;
+  assert.deepEqual(rematch.game.score, { left: 0, right: 0 });
+  assert.equal(rematch.winner, null);
+  assert.equal(rematch.winningScore, 5);
+  assert.equal(rematch.game.serve.direction, -1);
+  assert.equal(rematch.game.serve.remaining, 1);
 });

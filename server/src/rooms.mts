@@ -17,12 +17,26 @@ interface Seat {
 interface Room {
   code: string;
   phase: RoomState['phase'];
+  winningScore: RoomState['winningScore'];
+  winner: Player | null;
+  nextOpeningServe: GameState['serve']['direction'];
   players: Record<Player, Seat | null>;
   inputs: PlayerInputs;
   game: GameState;
 }
 
 const sides = ['left', 'right'] as const;
+const DEFAULT_WINNING_SCORE = 7;
+const isWinningScore = (value: unknown): value is RoomState['winningScore'] =>
+  value === 5 || value === 7 || value === 11;
+
+function resetReadiness(room: Room) {
+  room.inputs = { left: 0, right: 0 };
+  for (const side of sides) {
+    const seat = room.players[side];
+    if (seat) seat.ready = false;
+  }
+}
 const channel = (code: string) => `game:${code}`;
 
 function readName(payload: unknown): string | null {
@@ -40,6 +54,8 @@ export function attachRooms(io: Server<ClientEvents, ServerEvents>) {
   const snapshot = (room: Room): RoomState => ({
     code: room.code,
     phase: room.phase,
+    winningScore: room.winningScore,
+    winner: room.winner,
     players: {
       left: room.players.left && { name: room.players.left.name, ready: room.players.left.ready },
       right: room.players.right && { name: room.players.right.name, ready: room.players.right.ready },
@@ -49,7 +65,7 @@ export function attachRooms(io: Server<ClientEvents, ServerEvents>) {
   });
   const broadcast = (room: Room) => io.to(channel(room.code)).emit('room:state', snapshot(room));
 
-  // One scheduler advances independent rooms; waiting rooms consume no physics work.
+  // One scheduler advances independent rooms; only active matches consume physics work.
   const loop = createGameLoop(dt => {
     const now = performance.now();
     for (const room of rooms.values()) {
@@ -60,6 +76,12 @@ export function attachRooms(io: Server<ClientEvents, ServerEvents>) {
         if (!seat || now - seat.lastInput > 1000) room.inputs[player] = 0;
       }
       step(room.game, room.inputs, dt);
+      const winner = sides.find(side => room.game.score[side] >= room.winningScore);
+      if (winner) {
+        room.phase = 'finished';
+        room.winner = winner;
+        resetReadiness(room);
+      }
       broadcast(room);
     }
   });
@@ -74,12 +96,11 @@ export function attachRooms(io: Server<ClientEvents, ServerEvents>) {
       const room = rooms.get(membership.code);
       if (!room) return;
       room.players[membership.player] = null;
-      room.inputs = { left: 0, right: 0 };
       room.phase = 'waiting';
-      for (const player of sides) {
-        const seat = room.players[player];
-        if (seat) seat.ready = false;
-      }
+      room.game = createGameState();
+      room.winner = null;
+      room.nextOpeningServe = room.game.serve.direction;
+      resetReadiness(room);
       if (!room.players.left && !room.players.right) rooms.delete(room.code);
       else broadcast(room);
     };
@@ -89,10 +110,14 @@ export function attachRooms(io: Server<ClientEvents, ServerEvents>) {
       if (memberships.has(socket.id)) return reply({ ok: false, error: 'Leave your current room first.' });
       const name = readName(payload);
       if (!name) return reply({ ok: false, error: 'Use a name between 1 and 20 characters.' });
+      const winningScore = payload.winningScore === undefined ? DEFAULT_WINNING_SCORE : payload.winningScore;
+      if (!isWinningScore(winningScore)) {
+        return reply({ ok: false, error: 'Choose a match to 5, 7, or 11 points.' });
+      }
       let code: string;
       do { code = randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));
       const room: Room = {
-        code, phase: 'waiting', game: createGameState(), inputs: { left: 0, right: 0 },
+        code, phase: 'waiting', winningScore, winner: null, nextOpeningServe: 1, game: createGameState(), inputs: { left: 0, right: 0 },
         players: { left: { socketId: socket.id, name, ready: false, lastInput: 0 }, right: null },
       };
       rooms.set(code, room);
@@ -123,14 +148,17 @@ export function attachRooms(io: Server<ClientEvents, ServerEvents>) {
       const membership = memberships.get(socket.id);
       const room = membership && rooms.get(membership.code);
       if (!membership || !room) return reply({ ok: false, error: 'Join a room first.' });
-      if (typeof ready !== 'boolean' || room.phase !== 'waiting') {
-        return reply({ ok: false, error: 'Readiness can only change in the lobby.' });
+      if (typeof ready !== 'boolean' || room.phase === 'playing') {
+        return reply({ ok: false, error: 'Readiness can change before a match or after it ends.' });
       }
       room.players[membership.player]!.ready = ready;
       if (sides.every(player => room.players[player]?.ready)) {
         room.game = createGameState();
+        room.game.serve.direction = room.nextOpeningServe;
+        room.nextOpeningServe = room.nextOpeningServe === 1 ? -1 : 1;
         room.inputs = { left: 0, right: 0 };
         room.phase = 'playing';
+        room.winner = null;
       }
       broadcast(room);
       reply({ ok: true });

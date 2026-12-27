@@ -31,20 +31,23 @@ Both processes reload when their source files change.
 
 ## Playing together
 
-1. Enter a name and create a room. The server assigns the first available paddle.
+1. Enter a name, choose first to 5, 7, or 11 points, and create a room. The server
+   assigns the first available paddle. The default is 7 points.
 2. Use **Copy code** to share only the six-character room code, or **Copy invite**
    to share a complete join link. If clipboard access is unavailable, select the
    provided text to copy it manually.
 3. The second player joins with their own name. Rooms hold exactly two players.
-4. Both players select **I'm ready**. This starts a fresh game with a one-second serve delay.
+4. Both players select **I’m ready**. This starts a fresh game with a one-second serve delay.
 5. Hold **W / S** or **↑ / ↓** to move your assigned paddle. On touchscreens,
    hold the up/down buttons below the court. Send the ball past your rival to score.
 
-Scores keep running; there is no winning-score limit yet. Leaving or disconnecting
-releases your seat and returns the remaining player to the lobby. The displayed
-score stays until both players ready up again, which resets the game. A reconnect
-returns to the welcome screen with the previous room code prefilled; join again
-if that room still exists. Empty rooms are removed. Server restarts clear all rooms.
+The server stops the match at the target score and shows both players the final
+result. Either player can select **Rematch** or cancel their request. When both
+accept, the score resets in the same room and the first serve switches sides.
+Leaving or disconnecting releases your seat and returns your opponent to a reset
+lobby. A reconnect prefills the previous room code on the welcome screen, where
+you can rejoin if the room still exists. Empty rooms are removed. Server restarts
+clear all rooms.
 
 The sun/moon switch in the header changes between light and dark themes. Your
 choice is remembered locally and synchronized across open tabs. Before you choose,
@@ -101,9 +104,9 @@ names, room codes, room capacity, membership, and readiness at runtime.
 
 | Event | Direction | Purpose |
 | --- | --- | --- |
-| `room:create` | Client → server | Name → acknowledged room state and assigned side |
+| `room:create` | Client → server | Name and optional point target → room state and assigned side |
 | `room:join` | Client → server | Name and code → acknowledged room state and assigned side |
-| `room:ready` | Client → server | Set this socket's readiness in the lobby |
+| `room:ready` | Client → server | Set this socket's readiness for the first match or a rematch |
 | `room:leave` | Client → server | Release this socket's seat |
 | `player:input` | Client → server | Numeric movement direction, applied to this socket's paddle |
 | `room:state` | Server → clients | Authoritative snapshot, sent only to members of that room |
@@ -150,8 +153,9 @@ ball speed. Only the approaching paddle can return a ball.
 A point is awarded when the entire ball crosses a horizontal boundary. The ball
 and paddles reset, scores persist, and the next serve goes toward the player who
 conceded. The serve uses a fixed 15-degree opening angle. Serve delays advance in
-simulation time, with no separate timers or randomness. Scores have no winning
-limit yet. After scoring, the serve delay begins with the next update.
+simulation time, with no separate timers or randomness. After scoring, the serve
+delay begins with the next update. The room manager freezes the final snapshot
+when a player reaches the match's point target.
 
 Physics has no dependency on networking or clocks. `rooms.mts` passes validated
 directional inputs to the engine and publishes the resulting state.
@@ -169,17 +173,18 @@ scoring, serve resets, repeatability, timer jitter, catch-up limits, and loop li
 Socket.IO integration tests use an ephemeral localhost port and real clients to
 verify assignments, full-room rejection, ownership, forged-state rejection,
 expired-input recovery, room isolation, disconnects, seat reuse, and room cleanup.
+They also verify point-target validation, the final score on both clients, the
+frozen result, rematch cancellation, and a reset with the opposite opening serve.
 
 Browser checks cover the two-player create/join/ready flow, canvas paddle ownership
 under keyboard input, leaving, exact clipboard contents, manual copy fallback,
 theme persistence and tab synchronization, and desktop/mobile layouts. Temporary browser
 artifacts are ignored under `output/playwright/` and `.playwright-cli/`.
 
-At implementation time, `npm audit` reports three high-severity findings stemming
-from `engine.io-client`'s pinned Node-only `ws` dependency (GHSA-37g9-w4hg-h9qr).
-The installed server-side `ws` is patched; the browser uses native WebSocket.
-The affected Node client is used by the integration tests. Review upstream updates
-before deploying a Node-based client; no forced Socket.IO downgrade is applied.
+The lockfile uses an `engine.io-client` release that supports the patched
+`ws` version used by the server. The browser uses its native WebSocket interface.
+Run `npm ci` to install the locked versions and `npm audit --omit=dev` to check
+runtime dependencies before release.
 
 The build outputs are `client/dist` and `server/dist`. After building,
 `npm start` runs the compiled backend. `npm run preview --workspace client`

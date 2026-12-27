@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ActionResult, JoinResult, Player, RoomState } from '../../shared/protocol.js';
+import type { ActionResult, JoinResult, Player, RoomState, WinningScore } from '../../shared/protocol.js';
 import { socket } from './socket';
 
 export function useRoom() {
@@ -64,9 +64,9 @@ export function useRoom() {
     }
   }
 
-  async function join(mode: 'create' | 'join', name: string, code: string) {
+  async function join(mode: 'create' | 'join', name: string, code: string, winningScore: WinningScore) {
     const result = await request<JoinResult>(() => mode === 'create'
-      ? socket.timeout(4000).emitWithAck('room:create', { name })
+      ? socket.timeout(4000).emitWithAck('room:create', { name, winningScore })
       : socket.timeout(4000).emitWithAck('room:join', { name, code }));
     if (!result) return;
     if (!result.ok) return setError(result.error);
