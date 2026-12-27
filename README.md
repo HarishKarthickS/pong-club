@@ -4,9 +4,9 @@ Two-player Pong built with React, Vite, TypeScript, Express, and Socket.IO.
 Create a private room, invite a friend, ready up, and play on an HTML5 canvas.
 The Node.js server owns all physics, paddle positions, ball state, and scores.
 
-**[Play the deployed demo →](https://pong-club-rho.vercel.app)**
+**[Play the deployed demo →](https://pong-club-play.onrender.com)**
 
-This uses in-memory rooms; see the Vercel deployment limitation below.
+The live demo uses one free Render game process. Rooms are in memory and reset on sleep, restart or redeploy. The former Vercel URL redirects here.
 
 ## Requirements
 
