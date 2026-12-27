@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
+    { "source": "/", "destination": "https://pong-club-play.onrender.com/", "permanent": false },
     { "source": "/:path*", "destination": "https://pong-club-play.onrender.com/:path*", "permanent": false }
   ],
   "services": {
