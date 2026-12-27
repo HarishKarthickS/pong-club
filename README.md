@@ -187,13 +187,40 @@ Run `npm ci` to install the locked versions and `npm audit --omit=dev` to check
 runtime dependencies before release.
 
 The build outputs are `client/dist` and `server/dist`. After building,
-`npm start` runs the compiled backend. `npm run preview --workspace client`
+`npm start` runs the compiled backend and serves `client/dist` on the same origin.
+Production startup refuses to run if the built client is missing. `npm run preview --workspace client`
 previews the static frontend build; the development proxy is not part of that build.
 
-For standalone deployment, serve `client/dist` using a static host/reverse proxy that forwards
-`/api` and `/socket.io` (including WebSocket upgrades) to the backend on the same origin.
+For standalone deployment, run `npm run build` then `npm start`. The single Node process
+serves the client, `/api/health`, and `/socket.io`, including WebSocket upgrades. Invite
+query parameters and extensionless client routes receive the app; unknown API routes and
+missing asset files return 404. A separate static host/reverse proxy can also forward
+`/api` and `/socket.io` to this backend on the same origin.
 The backend reads `PORT` from its environment and defaults to `3001`.
 If changing that port during development, update both proxy targets in `client/vite.config.ts`.
+
+## Single-process Render demo
+
+The checked-in `render.yaml` describes one **free** Node web service, with no database,
+disk, Redis, or paid resources. Import this repository as a Blueprint with its root at
+the repository root, or use the same settings for an existing dedicated Pong web service:
+
+- Build: `npm ci --include=dev && npm run build`
+- Start: `npm start`
+- Health check: `/api/health`
+- Environment: `NODE_ENV=production`, `NODE_VERSION=24`; Render supplies `PORT`.
+
+No secrets or frontend API URL are required. The browser connects to its page origin.
+Keep a single instance: both players must reach the same authoritative room process.
+Free services can sleep while idle; wait for the service to wake before creating a room.
+Rooms and matches disappear on sleep, restart, or redeploy. This is suitable for a
+casual demo, without a guarantee of uninterrupted availability or persistent rooms.
+
+After deploying, open the service URL, check `/api/health`, and use two independent
+browser sessions to create/join a room, ready up, move both paddles, finish a match,
+request/cancel/accept a rematch, and leave. Check a copied invite opens that same
+service origin on another device. The existing Vercel deployment configuration and
+entrypoint remain available; the persistent host is an alternative deployment path.
 
 ## Vercel services
 
